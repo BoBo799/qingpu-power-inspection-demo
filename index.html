@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>国网上海青浦供电公司 - 配网运维工单智能质检系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        sgcc: {
+                            green: '#00B386',
+                            dark: '#008B66',
+                            light: '#F0F9F6',
+                            blue: '#00477d',
+                            gray: '#F5F7FA'
+                        }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out forwards',
+                        'fade-out': 'fadeOut 0.3s ease-in forwards',
+                        'slide-up': 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        fadeOut: {
+                            '0%': { opacity: '1' },
+                            '100%': { opacity: '0' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans SC', sans-serif; background-color: #FFFFFF; }
+        
+        /* Auth Overlay Styles */
+        #auth-overlay {
+            position: fixed;
+            inset: 0;
+            background: #F8FAFC;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+        }
+        .auth-card {
+            background: white;
+            padding: 2.5rem;
+            border-radius: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.05);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+            border: 1px solid #f1f5f9;
+        }
+
+        .sidebar-item { transition: all 0.3s; color: #64748b; }
+        .sidebar-item:hover { color: #00B386; }
+        .sidebar-item.active { background-color: #F0F9F6; color: #00B386 !important; border-right: 3px solid #00B386; }
+        .glass-card { background: #FFFFFF; border: 1px solid #f1f5f9; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); transition: all 0.3s; }
+        .glass-card:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+        .chart-container { position: relative; height: 260px; width: 100%; }
+        .stat-card-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; items-center: center; justify-content: center; border: 1px solid #f1f5f9; }
+        .stat-value-text { font-family: 'Inter', sans-serif; font-weight: 700; color: #1e293b; }
+        .risk-item { border-radius: 12px; transition: all 0.2s; border: 1px solid transparent; }
+        .risk-item:hover { background-color: #f8fafc; border-color: #f1f5f9; }
+        .delay-1 { animation-delay: 0.1s; }
+        .delay-2 { animation-delay: 0.2s; }
+        .delay-3 { animation-delay: 0.3s; }
+        .delay-4 { animation-delay: 0.4s; }
+        .delay-5 { animation-delay: 0.5s; }
+    </style>
+</head>
+<body class="bg-white text-gray-900 h-screen flex overflow-hidden">
+
+    <!-- Auth Overlay -->
+    <div id="auth-overlay">
+        <div class="auth-card animate-slide-up">
+            <div class="w-16 h-16 bg-sgcc-light text-sgcc-green rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-sm">
+                <i data-lucide="shield-check" class="w-8 h-8"></i>
+            </div>
+            <h2 class="text-xl font-bold text-gray-800 mb-2">安全访问验证</h2>
+            <p class="text-sm text-gray-400 mb-8">此演示系统受国家电网安全策略保护<br>请输入访问授权码以继续</p>
+            
+            <div class="space-y-4">
+                <div class="relative">
+                    <input type="password" id="access-code" placeholder="输入 8 位授权码" 
+                        onkeypress="if(event.keyCode===13) checkAuth()"
+                        class="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-sgcc-green/20 focus:border-sgcc-green transition-all text-center tracking-[0.5em] font-bold">
+                </div>
+                <button onclick="checkAuth()" id="auth-btn"
+                    class="w-full bg-sgcc-green text-white py-4 rounded-xl font-bold hover:bg-sgcc-dark transition-all shadow-lg shadow-sgcc-green/20 flex items-center justify-center">
+                    <span>验证并进入系统</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4 ml-2"></i>
+                </button>
+                <p id="auth-error" class="text-xs text-red-500 font-medium hidden">授权码错误，请重新输入</p>
+            </div>
+            
+            <div class="mt-8 pt-8 border-t border-gray-50">
+                <p class="text-[10px] text-gray-300 uppercase tracking-widest">STATE GRID SECURITY SYSTEM</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white flex-shrink-0 flex flex-col border-r border-gray-100 z-20">
+        <div class="p-6 mb-4">
+            <div class="w-10 h-10 bg-sgcc-green rounded-full flex items-center justify-center shadow-lg shadow-sgcc-green/20">
+                <i data-lucide="zap" class="text-white w-6 h-6"></i>
+            </div>
+        </div>
+        <nav class="flex-1 space-y-1">
+            <a href="#" onclick="showPage('dashboard')" id="nav-dashboard" class="sidebar-item active flex items-center space-x-3 px-6 py-4 group">
+                <i data-lucide="layout-grid" class="w-5 h-5"></i>
+                <span class="font-medium">首页</span>
+            </a>
+            <a href="#" onclick="showPage('monitor')" id="nav-monitor" class="sidebar-item flex items-center space-x-3 px-6 py-4 group">
+                <i data-lucide="eye" class="w-5 h-5"></i>
+                <span class="font-medium">全景监控</span>
+            </a>
+            <a href="#" onclick="showPage('rules')" id="nav-rules" class="sidebar-item flex items-center space-x-3 px-6 py-4 group">
+                <i data-lucide="shield-check" class="w-5 h-5"></i>
+                <span class="font-medium">规则中心</span>
+            </a>
+            <a href="#" onclick="showPage('performance')" id="nav-performance" class="sidebar-item flex items-center space-x-3 px-6 py-4 group">
+                <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
+                <span class="font-medium">数字化绩效</span>
+            </a>
+            <a href="#" class="sidebar-item flex items-center space-x-3 px-6 py-4 group">
+                <i data-lucide="users" class="w-5 h-5"></i>
+                <span class="font-medium">组织权限</span>
+            </a>
+            <a href="#" class="sidebar-item flex items-center space-x-3 px-6 py-4 group">
+                <i data-lucide="settings" class="w-5 h-5"></i>
+                <span class="font-medium">系统设置</span>
+            </a>
+        </nav>
+        <div class="p-6 border-t border-gray-50 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-8 h-8 bg-sgcc-light text-sgcc-green rounded-lg flex items-center justify-center font-bold text-xs">管理员</div>
+                <div>
+                    <p class="text-xs font-bold text-gray-800">张三 (青浦运检)</p>
+                    <p class="text-[10px] text-gray-400">退出系统</p>
+                </div>
+            </div>
+                <i data-lucide="log-out" onclick="logout()" class="w-4 h-4 text-gray-300 cursor-pointer hover:text-red-500"></i>
+            </div>
+        </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col overflow-hidden bg-[#F8FAFC]">
+        <!-- Header -->
+        <header class="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-8 flex-shrink-0 z-10">
+            <div class="flex items-center space-x-4">
+                <h1 class="text-sm font-bold tracking-widest text-gray-400 uppercase">STATE GRID - INTELLIGENT INSPECTION</h1>
+            </div>
+            <div class="flex items-center space-x-6 text-[11px] text-gray-400">
+                <div class="flex items-center space-x-4">
+                    <span>热门检索:</span>
+                    <a href="#" class="hover:text-sgcc-green">进博会保电</a>
+                    <a href="#" class="hover:text-sgcc-green">安全带卡</a>
+                    <a href="#" class="hover:text-sgcc-green">PMS 3.0接入</a>
+                </div>
+                <div class="h-4 w-px bg-gray-100 mx-2"></div>
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-gray-300"></i>
+                </div>
+            </div>
+        </header>
+
+        <!-- Content Area -->
+        <div class="flex-1 overflow-y-auto p-8" id="content-area">
+            
+            <!-- Dashboard Page -->
+            <div id="page-dashboard" class="page-content space-y-8">
+                <div class="flex justify-between items-start">
+                    <div class="space-y-1">
+                        <h2 class="text-2xl font-bold text-gray-800 flex items-center">
+                            <i data-lucide="layout-grid" class="w-6 h-6 mr-3 text-sgcc-green"></i>
+                            管理态势概览
+                        </h2>
+                        <p class="text-xs text-gray-400">数字化监测上海青浦全域电力运维实时质量与风险分布</p>
+                    </div>
+                    <button class="bg-sgcc-green text-white px-6 py-2.5 rounded-xl text-xs font-bold hover:bg-sgcc-dark transition-all shadow-lg shadow-sgcc-green/20 flex items-center">
+                        <i data-lucide="cpu" class="w-4 h-4 mr-2"></i> AI 智能质量分析报告
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-4 gap-6">
+                    <!-- Stat Card 1 -->
+                    <div class="glass-card p-6 flex items-center space-x-4 animate-slide-up opacity-0 delay-1">
+                        <div class="stat-card-icon bg-white">
+                            <i data-lucide="clipboard-list" class="w-6 h-6 text-sgcc-green"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-medium text-gray-400 mb-0.5">今日接入总单量</p>
+                            <div class="flex items-baseline space-x-2">
+                                <span class="text-2xl font-black text-gray-800">6</span>
+                                <span class="text-[10px] font-bold text-sgcc-green flex items-center">
+                                    <i data-lucide="trending-up" class="w-3 h-3 mr-0.5"></i> 12.4%
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Stat Card 2 -->
+                    <div class="glass-card p-6 flex items-center space-x-4 animate-slide-up opacity-0 delay-2">
+                        <div class="stat-card-icon bg-white">
+                            <i data-lucide="check-circle-2" class="w-6 h-6 text-sgcc-green"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-medium text-gray-400 mb-0.5">实时综合合格率</p>
+                            <div class="flex items-baseline space-x-2">
+                                <span class="text-2xl font-black text-gray-800">50.0%</span>
+                                <span class="text-[10px] font-bold text-sgcc-green flex items-center">
+                                    <i data-lucide="trending-up" class="w-3 h-3 mr-0.5"></i> 1.4%
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Stat Card 3 -->
+                    <div class="glass-card p-6 flex items-center space-x-4 animate-slide-up opacity-0 delay-3">
+                        <div class="stat-card-icon bg-white">
+                            <i data-lucide="alert-circle" class="w-6 h-6 text-red-500"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-medium text-gray-400 mb-0.5">红线规则拦截</p>
+                            <div class="flex items-baseline space-x-2">
+                                <span class="text-2xl font-black text-gray-800">1</span>
+                                <span class="text-[10px] font-bold text-red-500 flex items-center">
+                                    <i data-lucide="trending-down" class="w-3 h-3 mr-0.5"></i> 25.0%
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Stat Card 4 -->
+                    <div class="glass-card p-6 flex items-center space-x-4 animate-slide-up opacity-0 delay-4">
+                        <div class="stat-card-icon bg-white">
+                            <i data-lucide="zap" class="w-6 h-6 text-sgcc-green"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-medium text-gray-400 mb-0.5">数字化减负工时</p>
+                            <div class="flex items-baseline space-x-2">
+                                <span class="text-2xl font-black text-gray-800">158h</span>
+                                <span class="text-[10px] font-bold text-sgcc-green flex items-center">
+                                    <i data-lucide="trending-up" class="w-3 h-3 mr-0.5"></i> 18.2%
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Chart Area -->
+                <div class="glass-card p-6 animate-slide-up opacity-0 delay-5">
+                    <div class="flex items-center mb-6">
+                        <span class="w-1 h-4 bg-sgcc-green rounded-full mr-3"></span>
+                        <h4 class="text-sm font-bold text-gray-800">各供电所质检负荷态势</h4>
+                    </div>
+                    <div class="h-[240px]">
+                        <canvas id="loadChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-5 gap-6">
+                    <!-- Gauge Area -->
+                    <div class="col-span-2 glass-card p-8 flex flex-col items-center justify-center space-y-6 animate-slide-up opacity-0 delay-5">
+                        <h4 class="text-sm font-bold text-gray-800 w-full text-center">综合质量构成</h4>
+                        <div class="relative w-48 h-24 overflow-hidden">
+                            <canvas id="gaugeChart"></canvas>
+                            <div class="absolute bottom-0 left-0 right-0 text-center">
+                                <p class="text-2xl font-black text-gray-800">50.0%</p>
+                                <p class="text-[10px] text-gray-400">总体健康度</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-8 w-full px-4">
+                            <div class="text-center">
+                                <p class="text-xl font-black text-sgcc-green">258</p>
+                                <p class="text-[10px] text-gray-400">合格工单</p>
+                            </div>
+                            <div class="text-center">
+                                <p class="text-xl font-black text-red-500">12</p>
+                                <p class="text-[10px] text-gray-400">拦截工单</p>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Risk Monitor List -->
+                    <div class="col-span-3 glass-card p-6 animate-slide-up opacity-0 delay-5">
+                        <div class="flex justify-between items-center mb-6">
+                            <div class="flex items-center">
+                                <span class="w-1 h-4 bg-red-500 rounded-full mr-3"></span>
+                                <h4 class="text-sm font-bold text-gray-800">属地风险监控预警</h4>
+                            </div>
+                            <span class="text-[10px] text-gray-300 italic font-medium">源自国网数据中台</span>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="risk-item p-4 flex items-center justify-between">
+                                <div class="flex items-center space-x-4">
+                                    <div class="w-10 h-10 bg-red-50 text-red-500 rounded-full flex items-center justify-center border border-red-100">
+                                        <i data-lucide="alert-circle" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="text-sm font-bold text-gray-800">徐泾供电所</h5>
+                                        <p class="text-[11px] text-gray-400">检测到12处异常拦截，建议加强二次复核</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-black text-gray-800">12 <span class="text-[10px] font-medium text-gray-400 ml-1">个案</span></p>
+                                    <p class="text-[9px] font-bold text-gray-300 tracking-tighter uppercase">RISK MONITOR</p>
+                                </div>
+                            </div>
+                            <div class="risk-item p-4 flex items-center justify-between">
+                                <div class="flex items-center space-x-4">
+                                    <div class="w-10 h-10 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center border border-amber-100">
+                                        <i data-lucide="help-circle" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="text-sm font-bold text-gray-800">华新供电所</h5>
+                                        <p class="text-[11px] text-gray-400">检测到8处异常拦截，建议加强二次复核</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-black text-gray-800">8 <span class="text-[10px] font-medium text-gray-400 ml-1">个案</span></p>
+                                    <p class="text-[9px] font-bold text-gray-300 tracking-tighter uppercase">RISK MONITOR</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monitoring Page -->
+            <div id="page-monitor" class="hidden page-content space-y-6">
+                <div class="glass-card rounded-3xl overflow-hidden shadow-sm">
+                    <div class="p-6 bg-gray-50/50 border-b flex justify-between items-center">
+                        <div class="flex space-x-3">
+                            <div class="relative">
+                                <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                                <input type="text" placeholder="搜索工单编号/名称..." class="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm w-80 focus:outline-none focus:ring-2 focus:ring-sgcc-green/20 focus:border-sgcc-green transition-all">
+                            </div>
+                            <select class="px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sgcc-green/20 focus:border-sgcc-green transition-all">
+                                <option>所有供电所</option>
+                                <option>徐泾供电所</option>
+                                <option>朱家角供电所</option>
+                            </select>
+                        </div>
+                        <button class="bg-sgcc-green text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-sgcc-dark transition-all shadow-lg shadow-sgcc-green/20 flex items-center">
+                            <i data-lucide="plus" class="w-4 h-4 mr-2"></i> 发起新质检
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-gray-50/50 text-gray-500 uppercase text-[10px] tracking-wider font-bold">
+                                <tr>
+                                    <th class="px-8 py-5">工单编号</th>
+                                    <th class="px-8 py-5">任务名称</th>
+                                    <th class="px-8 py-5">执行单位</th>
+                                    <th class="px-8 py-5">质检结果</th>
+                                    <th class="px-8 py-5">异常原因分析</th>
+                                    <th class="px-8 py-5">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100" id="order-table-body">
+                                <!-- Data will be injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rules Page -->
+            <div id="page-rules" class="hidden page-content space-y-8">
+                <div class="flex justify-between items-end">
+                    <div>
+                        <h3 class="text-2xl font-black text-gray-800 tracking-tight">质检规则引擎库</h3>
+                        <p class="text-sm text-gray-500 mt-1">基于大模型的自动化质检规则配置与管理中心</p>
+                    </div>
+                    <button class="bg-white border border-gray-200 text-gray-700 px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-gray-50 transition-all flex items-center shadow-sm">
+                        <i data-lucide="upload-cloud" class="w-4 h-4 mr-2"></i> 导入规则模板
+                    </button>
+                </div>
+                <div class="grid grid-cols-3 gap-8">
+                    <div class="glass-card p-6 space-y-4">
+                        <div class="w-12 h-12 bg-sgcc-light text-sgcc-green rounded-xl flex items-center justify-center">
+                            <i data-lucide="map-pin" class="w-6 h-6"></i>
+                        </div>
+                        <h4 class="font-bold text-gray-800">作业地点偏移规则</h4>
+                        <p class="text-xs text-gray-400 leading-relaxed">自动校验作业现场 GPS 坐标与工单预定坐标的偏差，超过 500 米自动拦截并标记异常。</p>
+                        <div class="pt-4 border-t border-gray-50 flex justify-between items-center">
+                            <span class="px-2 py-1 bg-sgcc-light text-sgcc-green text-[10px] rounded font-bold">已启用</span>
+                            <button class="text-xs font-bold text-gray-400 hover:text-sgcc-green">配置参数</button>
+                        </div>
+                    </div>
+                    <div class="glass-card p-6 space-y-4">
+                        <div class="w-12 h-12 bg-blue-50 text-blue-500 rounded-xl flex items-center justify-center">
+                            <i data-lucide="camera" class="w-6 h-6"></i>
+                        </div>
+                        <h4 class="font-bold text-gray-800">到岗照片真实性规则</h4>
+                        <p class="text-xs text-gray-400 leading-relaxed">利用图片 EXIF 元数据校验照片拍摄时间与上传时间的匹配度，防止翻拍或漏传。</p>
+                        <div class="pt-4 border-t border-gray-50 flex justify-between items-center">
+                            <span class="px-2 py-1 bg-sgcc-light text-sgcc-green text-[10px] rounded font-bold">已启用</span>
+                            <button class="text-xs font-bold text-gray-400 hover:text-sgcc-green">配置参数</button>
+                        </div>
+                    </div>
+                    <div class="glass-card p-6 space-y-4">
+                        <div class="w-12 h-12 bg-purple-50 text-purple-500 rounded-xl flex items-center justify-center">
+                            <i data-lucide="file-text" class="w-6 h-6"></i>
+                        </div>
+                        <h4 class="font-bold text-gray-800">多维语义一致性规则</h4>
+                        <p class="text-xs text-gray-400 leading-relaxed">通过 AI 视觉分析现场照片中的物料、设备与工单描述文字的一致性，识别虚假完工。</p>
+                        <div class="pt-4 border-t border-gray-50 flex justify-between items-center">
+                            <span class="px-2 py-1 bg-purple-50 text-purple-600 text-[10px] rounded font-bold">训练中</span>
+                            <button class="text-xs font-bold text-gray-400 hover:text-sgcc-green">配置参数</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performance Page -->
+            <div id="page-performance" class="hidden page-content space-y-8">
+                <div class="grid grid-cols-3 gap-8">
+                    <div class="col-span-1 glass-card p-8 flex flex-col items-center text-center space-y-4">
+                        <div class="w-24 h-24 bg-sgcc-light text-sgcc-green rounded-full flex items-center justify-center shadow-inner relative">
+                            <i data-lucide="award" class="w-12 h-12"></i>
+                            <div class="absolute -bottom-2 bg-sgcc-green text-white px-3 py-1 rounded-full text-[10px] font-black shadow-lg">Rank #1</div>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-bold text-gray-800">配电运检一班</h3>
+                            <p class="text-xs text-gray-400 mt-1">青浦供电公司 - 标杆班组</p>
+                        </div>
+                        <div class="w-full grid grid-cols-2 gap-4 pt-4">
+                            <div class="bg-gray-50 p-4 rounded-2xl">
+                                <p class="text-lg font-black text-gray-800">98.5%</p>
+                                <p class="text-[10px] text-gray-400">平均合格率</p>
+                            </div>
+                            <div class="bg-gray-50 p-4 rounded-2xl">
+                                <p class="text-lg font-black text-gray-800">1.2h</p>
+                                <p class="text-[10px] text-gray-400">异常闭环耗时</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-span-2 glass-card p-8">
+                        <h4 class="text-sm font-bold text-gray-800 mb-8">班组数字化绩效画像</h4>
+                        <div class="h-[300px]">
+                            <canvas id="performanceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="glass-card p-8">
+                    <h4 class="text-sm font-bold text-gray-800 mb-6">异常原因 Top 分析</h4>
+                    <div class="space-y-6">
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-[11px] font-bold">
+                                <span class="text-gray-600">坐标微偏</span>
+                                <span class="text-sgcc-green">45%</span>
+                            </div>
+                            <div class="h-2 bg-gray-50 rounded-full overflow-hidden">
+                                <div class="h-full bg-sgcc-green rounded-full" style="width: 45%"></div>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-[11px] font-bold">
+                                <span class="text-gray-600">物料不符</span>
+                                <span class="text-blue-500">30%</span>
+                            </div>
+                            <div class="h-2 bg-gray-50 rounded-full overflow-hidden">
+                                <div class="h-full bg-blue-500 rounded-full" style="width: 30%"></div>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-[11px] font-bold">
+                                <span class="text-gray-600">漏传附件</span>
+                                <span class="text-amber-500">25%</span>
+                            </div>
+                            <div class="h-2 bg-gray-50 rounded-full overflow-hidden">
+                                <div class="h-full bg-amber-500 rounded-full" style="width: 25%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Detail Modal -->
+    <div id="detailModal" class="fixed inset-0 bg-black/50 hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
+            <div class="p-6 border-b flex justify-between items-center bg-gray-50">
+                <h3 class="text-xl font-bold text-gray-800" id="modal-title">工单详情 - ORD20251226001</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-8 space-y-8">
+                <!-- Info Section -->
+                <div class="grid grid-cols-3 gap-8">
+                    <div class="space-y-1">
+                        <p class="text-xs text-gray-400 uppercase font-semibold">工单状态</p>
+                        <p class="text-emerald-600 font-bold flex items-center"><i data-lucide="check-circle" class="w-4 h-4 mr-2"></i> 已归档</p>
+                    </div>
+                    <div class="space-y-1">
+                        <p class="text-xs text-gray-400 uppercase font-semibold">作业单位</p>
+                        <p class="text-gray-700 font-medium">徐泾供电所</p>
+                    </div>
+                    <div class="space-y-1">
+                        <p class="text-xs text-gray-400 uppercase font-semibold">作业班组</p>
+                        <p class="text-gray-700 font-medium">配电运检一班</p>
+                    </div>
+                </div>
+
+                <!-- Evidence Section -->
+                <div class="space-y-4">
+                    <h4 class="font-bold text-gray-800 border-l-4 border-emerald-500 pl-3">AI 质检证据链</h4>
+                    <div class="grid grid-cols-2 gap-6">
+                        <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 aspect-video flex flex-col items-center justify-center text-gray-400">
+                            <i data-lucide="map" class="w-12 h-12 mb-2 opacity-20"></i>
+                            <p class="text-sm">地理轨迹校验 (地图加载中...)</p>
+                            <p class="text-xs mt-1 text-red-400 font-bold">偏离目标点 820m</p>
+                        </div>
+                        <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 aspect-video flex flex-col items-center justify-center text-gray-400 overflow-hidden relative">
+                            <div class="absolute inset-0 bg-emerald-900/10 flex items-center justify-center">
+                                <i data-lucide="camera" class="w-12 h-12 mb-2 opacity-20"></i>
+                            </div>
+                            <p class="text-sm z-10 font-bold text-emerald-800">现场到岗照</p>
+                            <p class="text-xs mt-1 z-10 text-emerald-600 font-bold">经纬度匹配成功</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Timeline -->
+                <div class="space-y-4">
+                    <h4 class="font-bold text-gray-800 border-l-4 border-emerald-500 pl-3">质检分析流</h4>
+                    <div class="space-y-6 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-emerald-100">
+                        <div class="relative pl-10">
+                            <div class="absolute left-0 top-1 w-6 h-6 bg-emerald-500 rounded-full flex items-center justify-center text-white ring-4 ring-white">
+                                <i data-lucide="check" class="w-3 h-3"></i>
+                            </div>
+                            <p class="text-sm font-bold">系统接收工单数据</p>
+                            <p class="text-xs text-gray-400">12-26 09:00:00</p>
+                        </div>
+                        <div class="relative pl-10">
+                            <div class="absolute left-0 top-1 w-6 h-6 bg-emerald-500 rounded-full flex items-center justify-center text-white ring-4 ring-white">
+                                <i data-lucide="check" class="w-3 h-3"></i>
+                            </div>
+                            <p class="text-sm font-bold">图文一致性分析完成</p>
+                            <p class="text-xs text-emerald-600">匹配率 98.2%</p>
+                        </div>
+                        <div class="relative pl-10">
+                            <div class="absolute left-0 top-1 w-6 h-6 bg-red-500 rounded-full flex items-center justify-center text-white ring-4 ring-white">
+                                <i data-lucide="alert-circle" class="w-3 h-3"></i>
+                            </div>
+                            <p class="text-sm font-bold text-red-600">时空轨迹规则预警</p>
+                            <p class="text-xs text-red-400 font-medium">触发：作业地点偏离规则 (R001)</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="p-6 bg-gray-50 border-t flex justify-end space-x-3">
+                <button onclick="closeModal()" class="px-6 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium hover:bg-gray-100 transition-colors">取消</button>
+                <button class="px-6 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors">发起整改</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Security Auth Logic
+        const CORRECT_CODE = 'sgcc2025';
+        
+        function checkAuth() {
+            const input = document.getElementById('access-code').value;
+            const error = document.getElementById('auth-error');
+            const overlay = document.getElementById('auth-overlay');
+            const btn = document.getElementById('auth-btn');
+
+            if (input === CORRECT_CODE) {
+                // Success
+                localStorage.setItem('sgcc_auth', 'true');
+                overlay.classList.add('animate-fade-out');
+                setTimeout(() => {
+                    overlay.style.display = 'none';
+                }, 300);
+            } else {
+                // Fail
+                error.classList.remove('hidden');
+                btn.classList.add('bg-red-500');
+                setTimeout(() => {
+                    btn.classList.remove('bg-red-500');
+                }, 500);
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('sgcc_auth');
+            location.reload();
+        }
+
+        // Check if already authenticated
+        window.onload = () => {
+            if (localStorage.getItem('sgcc_auth') === 'true') {
+                document.getElementById('auth-overlay').style.display = 'none';
+            }
+            lucide.createIcons();
+        };
+
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // Page Switching Logic with Animation
+        function showPage(pageId, title) {
+            const pages = document.querySelectorAll('.page-content');
+            const targetPage = document.getElementById('page-' + pageId);
+            
+            // Update Navigation UI
+            document.querySelectorAll('.sidebar-item').forEach(a => {
+                a.classList.remove('active');
+                a.classList.add('text-gray-400');
+            });
+            const activeNav = document.getElementById('nav-' + pageId);
+            if (activeNav) {
+                activeNav.classList.add('active');
+                activeNav.classList.remove('text-gray-400');
+            }
+
+            // Animate Page Transition
+            pages.forEach(page => {
+                if (!page.classList.contains('hidden')) {
+                    page.classList.add('animate-fade-out'); // We'll add this class
+                    setTimeout(() => {
+                        page.classList.add('hidden');
+                        page.classList.remove('animate-fade-out');
+                        
+                        // Show New Page
+                        targetPage.classList.remove('hidden');
+                        targetPage.classList.add('animate-slide-up');
+                        
+                        // Update Header Title if needed
+                        const titles = {
+                            'dashboard': '管理态势概览',
+                            'rules': '质检规则引擎库',
+                            'monitor': '全景化质检监控与处置',
+                            'performance': '数字化绩效画像'
+                        };
+                        // The title element might not exist, checking header
+                        
+                        // Re-render icons
+                        lucide.createIcons();
+                    }, 300);
+                }
+            });
+        }
+
+        // Modal Logic
+        function openModal(id) {
+            document.getElementById('modal-title').innerText = `工单详情 - ${id}`;
+            document.getElementById('detailModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+        function closeModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+
+        // Common Chart Defaults
+        Chart.defaults.font.family = "'Noto Sans SC', sans-serif";
+        Chart.defaults.color = '#94a3b8';
+
+        // Load Trend Chart (New Dashboard)
+        const loadCtx = document.getElementById('loadChart').getContext('2d');
+        const loadGradient = loadCtx.createLinearGradient(0, 0, 0, 240);
+        loadGradient.addColorStop(0, 'rgba(0, 179, 134, 0.2)');
+        loadGradient.addColorStop(1, 'rgba(0, 179, 134, 0)');
+
+        new Chart(loadCtx, {
+            type: 'line',
+            data: {
+                labels: ['徐泾所', '朱家角所', '华新所', '重固所', '白鹤所', '赵巷所', '练塘所'],
+                datasets: [{
+                    label: '质检负荷',
+                    data: [65, 82, 45, 70, 55, 90, 60],
+                    borderColor: '#00B386',
+                    borderWidth: 3,
+                    backgroundColor: loadGradient,
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#fff',
+                    pointBorderColor: '#00B386',
+                    pointBorderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, grid: { color: '#f1f5f9' }, border: { display: false } },
+                    x: { grid: { display: false }, border: { display: false } }
+                }
+            }
+        });
+
+        // Gauge Chart (New Dashboard)
+        const gaugeCtx = document.getElementById('gaugeChart').getContext('2d');
+        new Chart(gaugeCtx, {
+            type: 'doughnut',
+            data: {
+                datasets: [{
+                    data: [50, 50],
+                    backgroundColor: ['#00B386', '#f1f5f9'],
+                    borderWidth: 0,
+                    circumference: 180,
+                    rotation: 270,
+                    borderRadius: 10
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '85%',
+                plugins: { tooltip: { enabled: false } }
+            }
+        });
+
+        // Performance Chart
+        const performanceCtx = document.getElementById('performanceChart').getContext('2d');
+        new Chart(performanceCtx, {
+            type: 'radar',
+            data: {
+                labels: ['质检合格率', '整改及时率', '规范执行度', 'AI辅助率', '人员在线率', '任务完成率'],
+                datasets: [{
+                    label: '配电运检一班',
+                    data: [98, 100, 95, 88, 92, 97],
+                    borderColor: '#00B386',
+                    backgroundColor: 'rgba(0, 139, 69, 0.1)',
+                    borderWidth: 3,
+                    pointBackgroundColor: '#00B386'
+                }, {
+                    label: '全司平均',
+                    data: [92, 90, 88, 82, 85, 90],
+                    borderColor: '#00477d',
+                    backgroundColor: 'rgba(0, 71, 125, 0.05)',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    pointBackgroundColor: '#00477d'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: { display: false },
+                        grid: { color: 'rgba(0,0,0,0.03)' }
+                    }
+                }
+            }
+        });
+
+        // Table Rendering
+        const orders = [
+            { id: 'GD-20251226-001', name: '10kV徐泾线#45杆塔巡检', station: '徐泾供电所', result: '合格', reason: '-' },
+            { id: 'GD-20251226-002', name: '朱家角镇配变增容工程', station: '朱家角供电所', result: '异常', reason: '作业照片模糊，无法识别安全带' },
+            { id: 'GD-20251226-003', name: '夏阳街道低压故障抢修', station: '夏阳供电所', result: '合格', reason: '-' },
+            { id: 'GD-20251226-004', name: '自动化开关柜更换', station: '香花桥供电所', result: '异常', reason: '作业位置偏移 > 50米' },
+            { id: 'GD-20251226-005', name: '盈浦支线绝缘子清扫', station: '盈浦供电所', result: '合格', reason: '-' },
+            { id: 'GD-20251226-006', name: '20kV青浦变电站月度巡检', station: '检修中心', result: '合格', reason: '-' }
+        ];
+
+        const renderTable = () => {
+            const tableBody = document.getElementById('order-table-body');
+            tableBody.innerHTML = orders.map(item => `
+                <tr class="hover:bg-gray-50/50 transition-colors">
+                    <td class="px-8 py-5 font-mono text-xs text-gray-400">${item.id}</td>
+                    <td class="px-8 py-5 font-bold text-gray-800">${item.name}</td>
+                    <td class="px-8 py-5 text-gray-500">${item.station}</td>
+                    <td class="px-8 py-5">
+                        <span class="px-3 py-1 rounded-full text-[10px] font-black ${item.result === '合格' ? 'bg-sgcc-light text-sgcc-green' : 'bg-red-50 text-red-600'}">
+                            ${item.result}
+                        </span>
+                    </td>
+                    <td class="px-8 py-5 text-gray-500 max-w-xs truncate">${item.reason}</td>
+                    <td class="px-8 py-5">
+                        <button onclick="openModal('${item.id}')" class="text-sgcc-blue font-bold text-xs hover:underline decoration-2 underline-offset-4">详情</button>
+                    </td>
+                </tr>
+            `).join('');
+        };
+        renderTable();
+    </script>
+</body>
+</html>
